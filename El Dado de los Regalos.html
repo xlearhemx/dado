@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>El Dado de los Regalos ✨</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --s: 200px;   /* die size        */
+      --h: 100px;   /* half → translateZ */
+      --d: 32px;    /* dot size        */
+    }
+
+    html { height: 100%; }
+
+    body {
+      min-height: 100dvh;
+      font-family: 'Nunito', sans-serif;
+      background: radial-gradient(ellipse 90% 70% at 50% 38%,
+                    #2a0d6b, #130535 55%, #080118);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      padding:
+        env(safe-area-inset-top,0px)
+        env(safe-area-inset-right,0px)
+        env(safe-area-inset-bottom,0px)
+        env(safe-area-inset-left,0px);
+    }
+
+    /* Stars */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        radial-gradient(1.5px 1.5px at 12% 18%, rgba(255,255,255,.8)  0%, transparent 100%),
+        radial-gradient(1px   1px   at 72% 10%, rgba(255,255,255,.55) 0%, transparent 100%),
+        radial-gradient(1px   1px   at 38% 62%, rgba(255,255,255,.45) 0%, transparent 100%),
+        radial-gradient(2px   2px   at 85% 48%, rgba(220,200,255,.65) 0%, transparent 100%),
+        radial-gradient(1px   1px   at 22% 82%, rgba(255,255,255,.4)  0%, transparent 100%),
+        radial-gradient(1px   1px   at 57% 32%, rgba(255,255,255,.5)  0%, transparent 100%),
+        radial-gradient(1px   1px   at 90% 72%, rgba(255,255,255,.35) 0%, transparent 100%),
+        radial-gradient(1.5px 1.5px at 48% 88%, rgba(220,200,255,.4)  0%, transparent 100%),
+        radial-gradient(1px   1px   at  8% 55%, rgba(255,255,255,.6)  0%, transparent 100%),
+        radial-gradient(2px   2px   at 65% 20%, rgba(200,170,255,.5)  0%, transparent 100%),
+        radial-gradient(1px   1px   at 30% 42%, rgba(255,255,255,.5)  0%, transparent 100%),
+        radial-gradient(1px   1px   at 78% 88%, rgba(255,255,255,.35) 0%, transparent 100%);
+      background-size: 100% 100%;
+      animation: twinkle 7s ease-in-out infinite alternate;
+    }
+    @keyframes twinkle {
+      from { opacity: .4; }
+      to   { opacity: 1;  }
+    }
+
+    #confetti {
+      position: fixed; inset: 0;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* ── Layout ── */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 48px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ── Float wrapper (click target) ── */
+    .floater {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      animation: float 3.6s ease-in-out infinite;
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0);     }
+      50%       { transform: translateY(-20px); }
+    }
+
+    /* ── Die container: provides positioning context for the glow ── */
+    .die-wrap {
+      position: relative;
+      width: var(--s);
+      height: var(--s);
+    }
+
+    /*
+      GLOW lives here — OUTSIDE the 3D stack.
+      Applying filter/opacity/anything to .die would destroy
+      transform-style: preserve-3d and flatten the cube to 2D.
+    */
+    .die-wrap::before {
+      content: '';
+      position: absolute;
+      inset: -55%;
+      border-radius: 50%;
+      background: radial-gradient(circle,
+        rgba(168,85,247,.5) 0%,
+        rgba(109,40,217,.2) 40%,
+        transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      animation: glow-pulse 3.6s ease-in-out infinite;
+    }
+    @keyframes glow-pulse {
+      0%, 100% { opacity: .6; transform: scale(1);   }
+      50%       { opacity: 1;  transform: scale(1.1); }
+    }
+
+    /* ── 3D scene ── */
+    .scene {
+      position: relative;
+      width: var(--s);
+      height: var(--s);
+      perspective: 700px;
+      z-index: 1;
+    }
+
+    /*
+      !! CRITICAL: NO filter, NO opacity<1, NO overflow on this element !!
+      Any of those would collapse preserve-3d and show every face flat,
+      with the last DOM child (face 6) always rendering on top.
+    */
+    .die {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-style: preserve-3d;
+      transform: rotateX(-20deg) rotateY(35deg);
+    }
+
+    /* ── Faces ── */
+    .face {
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+      border: 2px solid rgba(196,181,253,.55);
+      background: linear-gradient(145deg,
+        #5b21b6 0%, #3b0f8f 45%, #1e0742 100%);
+    }
+    /* Specular highlight — ::before so ::after is free */
+    .face::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 16px;
+      background: linear-gradient(145deg,
+        rgba(255,255,255,.18) 0%,
+        rgba(255,255,255,.04) 38%,
+        transparent 58%);
+      pointer-events: none;
+    }
+
+    /*
+      Face placement (standard die: 1↔6, 2↔5, 3↔4)
+      Face normal after transform → what die rotation shows it:
+        f1  translateZ             → +Z (front)   → die (0°,0°)
+        f2  rotateX(-90)translateZ → +Y (top)     → die (90°,0°)
+        f3  rotateY(+90)translateZ → +X (right)   → die (0°,-90°)
+        f4  rotateY(-90)translateZ → −X (left)    → die (0°,+90°)
+        f5  rotateX(+90)translateZ → −Y (bottom)  → die (-90°,0°)
+        f6  rotateY(180)translateZ → −Z (back)    → die (0°,180°)
+    */
+    .f1 { transform: translateZ(var(--h));               }
+    .f2 { transform: rotateX(-90deg) translateZ(var(--h)); }
+    .f3 { transform: rotateY( 90deg) translateZ(var(--h)); }
+    .f4 { transform: rotateY(-90deg) translateZ(var(--h)); }
+    .f5 { transform: rotateX( 90deg) translateZ(var(--h)); }
+    .f6 { transform: rotateY(180deg) translateZ(var(--h)); }
+
+    /* ── Dots ── */
+    .d {
+      position: absolute;
+      width: var(--d);
+      height: var(--d);
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%,
+        #fff 0%, #e9d5ff 60%, #c4b5fd 100%);
+      box-shadow:
+        inset 0 2px 5px rgba(76,29,149,.35),
+        0 0 8px rgba(255,255,255,.5);
+      transform: translate(-50%, -50%);
+    }
+    .tl { top:28%; left:28%; }   .tr { top:28%; left:72%; }
+    .ml { top:50%; left:28%; }   .mc { top:50%; left:50%; }   .mr { top:50%; left:72%; }
+    .bl { top:72%; left:28%; }   .br { top:72%; left:72%; }
+
+    /* ── Floor shadow ── */
+    .die-shadow {
+      width: 150px; height: 14px;
+      margin-top: 24px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse,
+        rgba(109,40,217,.55) 0%, transparent 70%);
+      filter: blur(6px);    /* OK here — not in the 3D stack */
+      animation: shadow-sync 3.6s ease-in-out infinite;
+    }
+    @keyframes shadow-sync {
+      0%, 100% { opacity:.4; transform:scaleX(1);   }
+      50%       { opacity:.8; transform:scaleX(1.3); }
+    }
+
+    /* ── Result text ── */
+    .result-wrap {
+      min-height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .result-msg {
+      font-size: clamp(1.55rem, 4.8vw, 2.1rem);
+      font-weight: 900;
+      color: #f3e8ff;
+      text-align: center;
+      text-shadow: 0 0 28px rgba(192,132,252,.75);
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity .45s ease, transform .45s cubic-bezier(.17,.67,.35,.99);
+    }
+    .result-msg.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .result-msg .num {
+      color: #d8b4fe;
+      font-size: 1.2em;
+      display: inline-block;
+    }
+    .result-msg.show .num {
+      animation: pop .45s cubic-bezier(.17,.67,.35,.99) both;
+    }
+    @keyframes pop {
+      0%   { transform: scale(.4) rotate(-6deg); }
+      65%  { transform: scale(1.3) rotate(3deg); }
+      100% { transform: scale(1)   rotate(0deg); }
+    }
+
+    /* ── Hint ── */
+    .hint {
+      font-size: .9rem;
+      font-weight: 600;
+      color: rgba(216,180,254,.5);
+      animation: blink 2.6s ease-in-out infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: .4; }
+      50%       { opacity: .9; }
+    }
+
+    /* ── Mobile ── */
+    @media (max-width: 380px) {
+      :root { --s: 160px; --h: 80px; --d: 25px; }
+      .stage { gap: 36px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .floater, .die-shadow, .hint, body::before, .die-wrap::before { animation: none; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="confetti"></canvas>
+
+<div class="stage">
+
+  <div class="floater" id="floater">
+    <div class="die-wrap">
+      <div class="scene">
+        <div class="die" id="die">
+
+          <!-- f1 · front · 1 dot -->
+          <div class="face f1">
+            <div class="d mc"></div>
+          </div>
+
+          <!-- f2 · top · 2 dots -->
+          <div class="face f2">
+            <div class="d tr"></div>
+            <div class="d bl"></div>
+          </div>
+
+          <!-- f3 · right · 3 dots -->
+          <div class="face f3">
+            <div class="d tr"></div>
+            <div class="d mc"></div>
+            <div class="d bl"></div>
+          </div>
+
+          <!-- f4 · left · 4 dots -->
+          <div class="face f4">
+            <div class="d tl"></div>
+            <div class="d tr"></div>
+            <div class="d bl"></div>
+            <div class="d br"></div>
+          </div>
+
+          <!-- f5 · bottom · 5 dots -->
+          <div class="face f5">
+            <div class="d tl"></div>
+            <div class="d tr"></div>
+            <div class="d mc"></div>
+            <div class="d bl"></div>
+            <div class="d br"></div>
+          </div>
+
+          <!-- f6 · back · 6 dots -->
+          <div class="face f6">
+            <div class="d tl"></div>
+            <div class="d tr"></div>
+            <div class="d ml"></div>
+            <div class="d mr"></div>
+            <div class="d bl"></div>
+            <div class="d br"></div>
+          </div>
+
+        </div><!-- .die -->
+      </div><!-- .scene -->
+    </div><!-- .die-wrap -->
+    <div class="die-shadow"></div>
+  </div><!-- .floater -->
+
+  <div class="result-wrap">
+    <p class="result-msg" id="msg"></p>
+  </div>
+
+  <p class="hint" id="hint">Toca el dado para tirar ✨</p>
+
+</div><!-- .stage -->
+
+<script>
+  const die     = document.getElementById('die');
+  const floater = document.getElementById('floater');
+  const msg     = document.getElementById('msg');
+  const hint    = document.getElementById('hint');
+  const canvas  = document.getElementById('confetti');
+  const ctx     = canvas.getContext('2d');
+
+  // Die rotation (x,y) needed so each face's normal points at the camera (+Z)
+  const FACES = {
+    1: { x:   0, y:   0 },   // front  (+Z → stays +Z)
+    2: { x:  90, y:   0 },   // top    (+Y → +Z via rotateX(90))
+    3: { x:   0, y: -90 },   // right  (+X → +Z via rotateY(-90))
+    4: { x:   0, y:  90 },   // left   (−X → +Z via rotateY(90))
+    5: { x: -90, y:   0 },   // bottom (−Y → +Z via rotateX(-90))
+    6: { x:   0, y: 180 },   // back   (−Z → +Z via rotateY(180))
+  };
+
+  // Track cumulative rotation (must match CSS initial transform)
+  let rotX    = -20;
+  let rotY    =  35;
+  let rolling = false;
+  let raf;
+  let parts   = [];
+
+  // Bolsa de regalos aún no abiertos (1–5). Cada número sale una sola vez.
+  let pool = [1, 2, 3, 4, 5];
+
+  /**
+   * Returns the next rotation from `curr` that is ≡ target (mod 360),
+   * always advancing by at least `spins` full rotations (never goes backwards).
+   */
+  function advance(curr, target, spins) {
+    const c    = ((curr % 360) + 360) % 360;   // normalise to [0, 360)
+    const diff = ((target - c) + 360) % 360;   // how far ahead target is
+    return curr + spins * 360 + diff;
+  }
+
+  function roll() {
+    if (rolling) return;
+
+    if (pool.length === 0) {
+      msg.classList.remove('show');
+      msg.innerHTML = '¡Ya se abrieron los 5 regalos! 🎁✨';
+      requestAnimationFrame(() => requestAnimationFrame(() => msg.classList.add('show')));
+      hint.textContent = 'Toca aquí para reiniciar';
+      hint.onclick = (e) => {
+        e.stopPropagation();
+        pool = [1, 2, 3, 4, 5];
+        msg.classList.remove('show');
+        hint.onclick = null;
+        hint.textContent = 'Toca el dado para tirar ✨';
+      };
+      return;
+    }
+
+    rolling = true;
+    msg.classList.remove('show');
+
+    const idx = Math.floor(Math.random() * pool.length);
+    const num = pool.splice(idx, 1)[0];   // se saca de la bolsa: no puede repetirse
+    const f   = FACES[num];
+
+    rotX = advance(rotX, f.x, 3);   // 3+ full spins on X
+    rotY = advance(rotY, f.y, 4);   // 4+ full spins on Y
+
+    die.style.transition = 'transform 1.4s cubic-bezier(.17,.67,.35,.99)';
+    die.style.transform  = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
+
+    setTimeout(() => {
+      rolling = false;
+      showResult(num);
+      boom();
+      hint.textContent = 'Toca de nuevo ✨';
+    }, 1450);
+  }
+
+  function showResult(num) {
+    msg.innerHTML = `¡Abre el regalo <span class="num">${num}</span>!`;
+    // Double rAF ensures the class is added after the DOM updates
+    requestAnimationFrame(() => requestAnimationFrame(() => msg.classList.add('show')));
+  }
+
+  /* ── Confetti ── */
+  const PALETTE = [
+    '#a855f7','#c084fc','#e879f9',
+    '#fbbf24','#f9a8d4','#ffffff',
+    '#7c3aed','#ddd6fe','#f0abfc',
+  ];
+
+  function boom() {
+    canvas.width  = innerWidth;
+    canvas.height = innerHeight;
+    cancelAnimationFrame(raf);
+    parts = [];
+
+    for (let i = 0; i < 150; i++) {
+      parts.push({
+        x:   Math.random() * canvas.width,
+        y:   -15 - Math.random() * 90,
+        w:   Math.random() * 12 + 5,
+        h:   Math.random() * 6  + 3,
+        r:   Math.random() * 360,
+        rv:  (Math.random() - .5) * 9,
+        vx:  (Math.random() - .5) * 2.8,
+        vy:  Math.random() * 2.2 + 1.4,
+        col: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+      });
+    }
+    tick();
+  }
+
+  function tick() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let alive = false;
+
+    parts.forEach(p => {
+      p.x  += p.vx;
+      p.y  += p.vy;
+      p.vy += 0.05;   // gravity
+      p.r  += p.rv;
+      if (p.y < canvas.height + 30) alive = true;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - p.y / canvas.height);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.r * Math.PI / 180);
+      ctx.fillStyle = p.col;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    });
+
+    if (alive) raf = requestAnimationFrame(tick);
+  }
+
+  /* ── Events ── */
+  floater.addEventListener('click', roll);
+  floater.addEventListener('touchstart', e => {
+    e.preventDefault();
+    roll();
+  }, { passive: false });
+
+  window.addEventListener('resize', () => {
+    if (parts.length) { canvas.width = innerWidth; canvas.height = innerHeight; }
+  });
+</script>
+</body>
+</html>
